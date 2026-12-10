@@ -1,0 +1,1010 @@
+% The Answer Key Is a Variable: Measuring What a Machine-Made Reference Costs
+% When Scoring Vision-Language Scenario Labels on nuScenes
+% Build: tectonic main.tex   (or: latexmk -xelatex main.tex)
+
+
+\documentclass[conference]{IEEEtran}
+
+\usepackage{amsmath,amssymb}
+\usepackage{array}
+\usepackage{graphicx}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{booktabs}
+\usepackage{cite}
+\usepackage[hidelinks]{hyperref}
+
+\graphicspath{{figures/}}
+
+\input{numbers}
+
+\begin{document}
+
+\title{The Answer Key Is a Variable: Measuring What a Machine-Made Reference Costs
+When Scoring Vision-Language Scenario Labels on nuScenes}
+
+\author{\IEEEauthorblockN{Syed Ali Raza Kazmi}
+\IEEEauthorblockA{Paris, France\\
+}}
+
+\maketitle
+
+\begin{abstract}
+Vision-language models are proposed as automatic annotators for driving scenario
+databases, and their accuracy is usually reported against a reference that is itself
+produced by rules over the driving logs. This paper treats that reference as an
+experimental variable. A deterministic pipeline derives 37 binary scenario tags in four
+families for all 34,149 keyframes of nuScenes from ego poses, the high-definition map and
+3D boxes, with no new human annotation and with every label traceable to its source.
+Qwen2.5-VL at 7B parameters is scored against it on 628 keyframes from 139 scenes.
+Keeping the model outputs fixed and changing only the reference moves macro F1 from 0.303
+to 0.524 on six tags. A reference that correctly implements its own definitions still
+moves the score by 0.095, comparable to the 0.059 gained by chain-of-thought prompting,
+the only significant improvement among six input conditions. The effect does not have one
+direction: a tag true on 99.7\% of frames flatters the model. Restricting the traffic
+light reference to what the camera can see closes 81\% of the model's gap between
+nuScenes and BDD100K. Scores for automatic scenario labels are therefore incomplete
+without the definition of the reference they were measured against, and the spatial
+scope of each tag belongs in that definition.
+\end{abstract}
+
+\begin{IEEEkeywords}
+scenario mining, auto-labelling, vision-language models, evaluation, nuScenes
+\end{IEEEkeywords}
+
+\section{Introduction}
+\label{sec:intro}
+
+Driving alone cannot show that an automated vehicle is safe. Showing statistically that
+it fails less often than a human driver would take far more distance than a test fleet
+can cover, and most of the distance covered is uneventful. Validation has therefore
+moved to scenarios: the system is tested against a catalogue of difficult situations
+instead of accumulating kilometres \cite{menzel2018,iso34502}. The catalogue is filled
+from recorded drives, and turning hours of sensor logs into a searchable database of
+labelled scenarios is where the cost lies. Vision-language models, which take an image
+and a question and answer in text, are an attractive way to reduce it \cite{zhou2023}.
+They can be asked in plain language whether a frame contains a pedestrian or whether
+the vehicle ahead is braking, with no detector trained for either question. The law
+adds a second requirement. Regulation (EU) 2024/1689 treats AI used as a safety
+component of vehicles as high risk, and its Article~10 names annotation and labelling
+among the data preparation steps that must be documented \cite{euaiact2024}. Labels for
+such a database have to be cheap, and they also have to be traceable.
+
+Whether a model is good enough for this is decided by a score, and a score is computed
+against a reference: a set of labels treated as correct for the comparison. For a
+driving dataset that reference is rarely written by hand. It is computed from the
+annotations the dataset already has, by rules someone chose
+\cite{degelder2020,karnchanachari2024}. The measured accuracy of an automatic annotator
+therefore has two unknowns, the model and the reference, and usually only the model is
+examined. Errors in human reference labels are well studied. Correcting them can change
+which model ranks first \cite{northcutt2021,neuhaus2025}, and medicine knows the problem
+as an imperfect reference standard \cite{reitsma2009}. A reference made by rules raises
+a further problem that correcting errors does not reach: it can follow its own
+definitions exactly and still answer a different question. ``Is there a traffic light
+ahead?'' can mean a mapped light in a narrow strip in front of the vehicle, or a light
+anywhere in the camera's view. Both readings are reasonable, they often disagree, and
+the same model scores differently against each.
+
+This paper measures that second unknown. It builds a deterministic reference of 37
+binary tags for all 34,149 keyframes of nuScenes \cite{caesar2020} from ego poses, the
+map and the 3D boxes, and scores Qwen2.5-VL \cite{qwen2025vl} against it and against
+three alternative references reimplemented from their stated rules. The model's outputs
+are held fixed while the reference changes, so every change in score comes from the
+reference. Replacing the alternative that scores the model lowest with the deterministic one moves
+macro F1 on six tags from 0.303 to 0.524. Each such change is split into a part caused
+by labels that contradict their own rule and a part caused by definition alone, and the
+second part is not small. A reference with no errors still moves the score by 0.095,
+comparable to the 0.059 gained by chain-of-thought prompting, the only significant
+improvement among six input conditions. The direction varies by tag, so a weaker
+reference cannot be assumed to underestimate the model. The effect also carries across
+datasets: restricting the nuScenes traffic light reference to the camera's view closes
+81\% of the model's gap to BDD100K \cite{yu2020}.
+
+The contributions are:
+\begin{itemize}
+\item A measurement of what a machine-made reference costs, separating the cost of
+defective labels from the cost of definition alone, per tag and with its direction.
+\item The same effect across datasets: scoping the nuScenes traffic light reference to
+the camera's view closes 81\% of the gap to BDD100K.
+\item A deterministic, traceable reference of 37 tags for all of nuScenes, with every
+rule stated as an equation, and a controlled comparison of six input conditions scored
+against it.
+\item A short list of what a score against a machine-made reference should carry to be
+read correctly.
+\end{itemize}
+
+Fig.~\ref{fig:architecture} shows the system. Section~\ref{sec:related} places this
+against prior work, Section~\ref{sec:reference} describes the reference and what it
+reveals about nuScenes, Section~\ref{sec:setup} the experiment, Section~\ref{sec:results}
+the results, and Section~\ref{sec:discussion} what they imply and where they stop.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{architecture.png}
+\caption{System architecture. Four derivations turn the nuScenes logs into a
+deterministic reference of 37 tags; the same logs are rendered into the six inputs the
+model receives. Scoring compares the model's answers with the deterministic reference
+and, with the answers held fixed, with alternative references, including human labels
+on BDD100K for the traffic light tag.}
+\label{fig:architecture}
+\end{figure*}
+
+\section{Related Work}
+\label{sec:related}
+
+Three lines of work come closest. Changing the reference under fixed predictions has
+been reported for image classification \cite{northcutt2021} and for object
+hallucination in vision-language models \cite{neuhaus2025}, and a reference derived by
+fixed rules from vehicle motion has been used to test vision-language models on ego
+motion \cite{schafer2026}. This paper differs from all three in what it varies. The
+first two change the reference by correcting wrong labels with new human judgements;
+here no reference is corrected by a person, and the references differ mainly in which
+reasonable definition each one implements. The third fixes one rule-based reference for
+one family of labels; here the reference itself is the variable, across four families.
+Table~\ref{tab:related} summarises the comparison.
+
+\begin{table}[t]
+\centering
+\caption{Where the reference comes from in closely related work, and whether it is
+varied with model outputs fixed.}
+\label{tab:related}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{>{\raggedright\arraybackslash}p{2.2cm}>{\raggedright\arraybackslash}p{2.75cm}>{\raggedright\arraybackslash}p{1.35cm}c}
+\toprule
+Work & Reference from & Reference varied & Per label \\
+\midrule
+De Gelder et al.\ \cite{degelder2020} & thresholds on drive signals & no & no \\
+nuPlan \cite{karnchanachari2024} & queries over simple features & no & no \\
+NuScenes-QA \cite{qian2024} & templates over 3D box scene graphs & no & no \\
+STSBench \cite{fruhwirth2025} & annotation mining, human checked & no & no \\
+Northcutt et al.\ \cite{northcutt2021} & human labels & corrected by people & no \\
+RePOPE \cite{neuhaus2025} & human labels & corrected by people & no \\
+EgoDyn-Bench \cite{schafer2026} & rules on vehicle motion & no & no \\
+\midrule
+This paper & rules on poses, map and 3D boxes & definition, outputs fixed & yes \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\emph{Scenario mining from logs.} De~Gelder et al.\ \cite{degelder2020} tag each sample
+of a drive with the activity of the ego vehicle, the other road users and the static
+environment, using fixed thresholds, and find scenarios as ordered sequences of tags.
+nuPlan \cite{karnchanachari2024} mines 73 scenario types from 1,282 hours of driving
+with SQL queries over simple features and checks one hundred examples per type by hand.
+Neither measures the error of the tags themselves: the first reports precision and
+recall only for two scenario categories, and the second reports no result from its
+manual check. The pipeline in Section~\ref{sec:reference} follows the first in design,
+and its own label quality is the thing measured here.
+
+\emph{References built from annotations.} NuScenes-QA \cite{qian2024} fills question
+templates from scene graphs built on the 3D boxes, so no person writes an answer, but
+its graphs contain no ego motion and its answers cover all six cameras. STSBench
+\cite{fruhwirth2025} mines 43 scenario types from the annotations of nuScenes and turns
+them into 971 multiple choice questions, each checked by a person. Both take the
+reference from annotations rather than annotators, as this paper does. Neither treats
+the quality of that reference as a quantity to measure: the first assumes it, the
+second settles it by human review.
+
+\emph{Reference quality.} Northcutt et al.\ \cite{northcutt2021} estimate that the test
+sets of ten widely used benchmarks contain on average at least 3.3\% wrong labels and
+show that correcting them can change which model ranks first. RePOPE \cite{neuhaus2025}
+relabels the images behind POPE \cite{li2023pope}, a yes or no benchmark of object
+presence, and finds clear changes in the ranking of vision-language models. Medicine
+studies the same problem as an imperfect reference standard \cite{reitsma2009}. All of
+this concerns labels that are wrong. A reference computed by rules can be correct by its
+own definition and still disagree with another correct one, and whether that
+disagreement raises or lowers a model's score has not been reported per label.
+
+\emph{Vision-language models for driving.} Surveys list data generation among the uses
+of these models in driving, alongside perception, planning and end-to-end driving
+\cite{zhou2023}. Evidence
+that they can replace human annotators comes mostly from outside driving: an open model
+agrees with the human labels on 79.5\% of 1,000 face images \cite{lu2024}. On nuScenes,
+evaluation has taken the form of question answering \cite{sima2024}, whose free text or
+multiple choice answers cannot be compared with per-tag yes or no scores. Several
+studies doubt that such scores measure seeing at all. DriveBench \cite{xie2025} finds
+that models often answer plausibly from text cues without using the image,
+EgoDyn-Bench \cite{schafer2026} finds that models recover the vehicle's motion only
+when its trajectory is given as text, and RefAV \cite{davidson2025} reports that
+off-the-shelf models perform poorly at mining scenarios from natural language queries
+over Argoverse~2 logs. The input conditions of Section~\ref{sec:conditions} test the
+same question on the tags used here.
+
+\section{A Deterministic Reference for nuScenes}
+\label{sec:reference}
+
+The reference assigns 37 binary tags to each of the 34,149 keyframes of the nuScenes
+trainval split \cite{caesar2020} using only what the logs record: ego poses, the
+high-definition map and the annotated 3D boxes. No new human annotation is involved.
+Each tag's definition, scope, parameters and prevalence are held in one machine-readable
+schema that was fixed before any model was run, and every derived table carries
+provenance columns (window extent, sample counts, guard flags) so that any label can be
+traced to the sensor data it came from. The tags fall into four families, each derived
+from one source of evidence (Table~\ref{tab:families}, Fig.~\ref{fig:architecture});
+Table~\ref{tab:schema} lists every tag with its rule.
+
+\begin{table}[t]
+\centering
+\caption{The four tag families of the reference.}
+\label{tab:families}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{lrll}
+\toprule
+Family & Tags & Source & Scope \\
+\midrule
+Ego manoeuvre   & 9  & Ego poses          & The ego vehicle \\
+Map context     & 11 & Map and ego pose   & Map position (7); corridor ahead (4) \\
+Visible objects & 13 & 3D boxes           & Front camera field of view \\
+Interaction     & 4  & 3D boxes, tracks   & 360 degrees around the ego vehicle \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\input{tables/schema}
+
+\subsection{Design principles}
+\label{sec:principles}
+
+Three rules govern every tag. First, each tag states its \emph{scope}, the region it
+describes: the ego vehicle, its map position, a corridor ahead, the front camera's
+field of view or the whole scene around the vehicle (Fig.~\ref{fig:scopes}). Object
+tags are limited to the front camera because that is the image the model receives, and
+a label about a region the model cannot see could not be answered.
+Section~\ref{sec:results} shows that this choice alone moves scores. Second, behaviour
+is detected as \emph{events} over time windows rather than from single instants, since
+the second derivative of a noisy position signal is mostly noise, and a keyframe takes
+the label of the event it falls in \cite{degelder2020}. Third, every threshold was set
+by a \emph{measurement} on the data before use and its sensitivity is reported
+(Table~\ref{tab:params}). Tags with fewer than 30 positives in the split are kept as
+consistency checks and not scored, which leaves 35 scorable tags.
+
+\emph{Frames.} Positions are global map coordinates. For a keyframe with ego position
+$\mathbf{p}_e$ and heading $\psi_e$, every agent $i$ with global position
+$\mathbf{p}_i$ and ground velocity $\mathbf{v}_i$ is expressed in the ego frame, with
+$x$ forward and $y$ to the left, as
+\begin{equation}
+\mathbf{p}^{e}_i = R(-\psi_e)\,(\mathbf{p}_i - \mathbf{p}_e), \qquad
+\mathbf{v}^{e}_i = R(-\psi_e)\,\mathbf{v}_i ,
+\label{eq:egoframe}
+\end{equation}
+where $R(\theta)$ is the planar rotation by $\theta$. Both vectors are rotated: the
+dataset returns velocities in the global frame, and rotating only the position would
+leave every velocity pointing in the wrong direction while its magnitude stayed
+plausible. The velocity is the agent's own over the ground, not relative to the ego
+vehicle, so a parked car is stationary in the ego frame even while the ego turns.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{scopes.png}
+\caption{Every region a tag is evaluated in, drawn at true scale in the ego frame. Map
+tags test a corridor ahead; object tags test the front camera's view; interaction tags
+test agents in every direction, with the lead vehicle and cut-in tests in a narrower
+lane corridor.}
+\label{fig:scopes}
+\end{figure}
+
+\subsection{Ego manoeuvres}
+\label{sec:ego}
+
+Ego poses arrive at about 154\,Hz at irregular intervals, with gaps from 2\,$\mu$s to
+49\,ms, because separate sensors log poses at nearly the same instant. Differentiating
+them directly divides millimetre steps by microsecond gaps. Each scene's poses are
+therefore interpolated onto a uniform grid
+\begin{equation}
+t_k = k\,\Delta t,\quad \Delta t = \tfrac{1}{50}\,\mathrm{s},\quad
+k = 0,\dots,\left\lfloor t_{\mathrm{last}}/\Delta t \right\rfloor ,
+\label{eq:grid}
+\end{equation}
+which never extends past the last recorded pose $t_{\mathrm{last}}$, since
+interpolation would otherwise repeat the final position and fabricate a stop. The
+coordinates and the unwrapped heading are smoothed with a second-order Savitzky and
+Golay filter \cite{savitzky1964} $\mathcal{S}_{w}$ over $w = 0.2$\,s and
+differentiated:
+\begin{equation}
+v = \left\lVert \tfrac{d}{dt}\,\mathcal{S}_{0.2}(\mathbf{p}) \right\rVert, \quad
+\omega = \tfrac{d}{dt}\,\mathcal{S}_{0.2}(\psi), \quad
+a_T = \tfrac{d}{dt}\,\mathcal{S}_{1.5}(v).
+\label{eq:signals}
+\end{equation}
+The trend acceleration $a_T$ smooths speed over $T = 1.5$\,s before differentiating.
+The raw acceleration swings by several m/s$^2$ around a mean of a few tenths and changes
+sign several times a second (Fig.~\ref{fig:events}b); events detected on it are too
+short to pass any minimum speed change, and real stops at junctions produce none.
+
+\emph{Event segmentation.} Both axes use the same hysteresis rule. For a signal $s$
+with an entry threshold $\theta_{\mathrm{on}}$ and an exit threshold
+$\theta_{\mathrm{off}} < \theta_{\mathrm{on}}$, an event is a maximal interval
+$[t_a, t_b]$ on which
+\begin{equation}
+|s(t)| > \theta_{\mathrm{off}}\ \ \forall t \in [t_a, t_b], \qquad
+\max_{t \in [t_a, t_b]} |s(t)| > \theta_{\mathrm{on}},
+\label{eq:hysteresis}
+\end{equation}
+with $t_b - t_a \ge 0.5$\,s. Events of the same sign separated by less than 0.5\,s are
+merged, so a driver easing off mid-corner does not split one turn into two. The
+boundaries fall where the signal crosses the lower threshold, so an event starts when
+the wheel starts to turn rather than when the yaw rate crosses the detection level.
+
+\emph{Steering.} Steering events use $s = \omega$ with $\theta_{\mathrm{on}} = 4$\,deg/s
+and $\theta_{\mathrm{off}} = 1.5$\,deg/s. The net heading change
+$\Delta\psi = \psi(t_b) - \psi(t_a)$ then classifies the event:
+\begin{equation}
+\text{label} =
+\begin{cases}
+\text{none} & |\Delta\psi| < 15^\circ,\\
+\text{U-turn} & |\Delta\psi| \ge 150^\circ,\\
+\text{left turn} & \text{otherwise, } \Delta\psi > 0,\\
+\text{right turn} & \text{otherwise, } \Delta\psi < 0.
+\end{cases}
+\label{eq:turns}
+\end{equation}
+A keyframe with no steering event is going straight. Events are used rather than a
+fixed window around each keyframe because 68\% of turns outlast a 4\,s window (median 5.4\,s), and no
+4\,s window in the dataset contains more than 114 degrees of heading change, so a
+U-turn could never be labelled from one.
+
+\emph{Speed.} The vehicle is stationary while $v < 0.5$\,m/s for at least 1\,s.
+Acceleration and deceleration events use $s = a_T$ with $\theta_{\mathrm{on}} =
+0.6$\,m/s$^2$ and $\theta_{\mathrm{off}} = 0.25$\,m/s$^2$, are never opened inside a
+stop, and must change the speed by $|v(t_b) - v(t_a)| \ge 1.5$\,m/s; otherwise they are
+throttle noise. A keyframe with none of these is cruising. Fig.~\ref{fig:events} shows
+both detectors on one scene.
+
+\emph{Lane changes.} A lane change is read from the map's directed lane centrelines
+rather than from yaw, which a lane change barely moves. Two independent detectors, each
+tuned for precision, are combined by union, and overlapping detections are one
+manoeuvre. The first fires when the lane under the vehicle switches to a parallel lane
+whose centreline lies 1.8 to 7\,m to the side. The second fires when the vehicle
+settles within 0.9\,m of one centreline and then of an adjacent one within 8\,s, at a
+lateral rate below 2\,m/s and a speed above 2\,m/s.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{events.png}
+\caption{Manoeuvre events on one 20\,s scene, detected on the 50\,Hz signals of
+\eqref{eq:signals}. (a) The yaw rate opens a steering event at the dashed threshold and
+closes it at the dotted one; the net heading change makes it a left turn. (b) Speed
+events are detected on the 1.5\,s trend acceleration (cyan), not on the raw derivative
+(grey), which crosses both thresholds several times a second.}
+\label{fig:events}
+\end{figure*}
+
+\subsection{Map context}
+\label{sec:map}
+
+Seven tags state which map layer the vehicle stands on. Each layer's polygons are held
+in a spatial index \cite{guttman1984} and queried with the ego position as a point,
+asking which polygons contain it. Four tags state what lies ahead. They are true when a
+feature's polygon intersects the corridor
+\begin{equation}
+C(L, W) = \{(x, y) : 0 \le x \le L,\ |y| \le W/2\}
+\label{eq:corridor}
+\end{equation}
+in the ego frame, with $L = 30$\,m and $W = 8$\,m, about one lane either side of the
+vehicle. The traffic light tag uses the map's traffic light layer, which records the
+position of each fixture and never its signal state. Section~\ref{sec:refcost} varies
+$L$ and $W$ with the model outputs fixed.
+
+\subsection{Visible objects}
+\label{sec:objects}
+
+A box is in view when it can appear in the front camera image. Its eight corners
+$\mathbf{X}_j$ are transformed into the camera frame and projected with the calibrated
+intrinsics $K$ \cite{hartley2004}:
+\begin{equation}
+z_j \begin{bmatrix} u_j \\ v_j \\ 1 \end{bmatrix} = K\,(R_c\,\mathbf{X}_j + \mathbf{t}_c),
+\label{eq:projection}
+\end{equation}
+and the box is in view when at least one corner satisfies $0 \le u_j < 1600$,
+$0 \le v_j < 900$ and $z_j > 1$\,m, and every corner lies in front of the camera.
+Categories and attributes are read from the dataset's own tables, so whether a vehicle
+is parked, moving or stopped is an annotated field and never inferred from geometry.
+Two further tags express proximity, a pedestrian or a vehicle in view within 15\,m.
+Gating on projected size was considered and measured first: the median box in view is
+68.5 pixels tall and only 0.3\% are under 15 pixels, so a size gate would have changed
+almost nothing.
+
+\subsection{Interactions}
+\label{sec:interactions}
+
+Interaction tags consider agents in every direction, with positions and velocities
+from \eqref{eq:egoframe}. Write $(x_i, y_i)$ for an agent's position and
+$(\dot{x}_i, \dot{y}_i)$ for its velocity in the ego frame, and $W_\ell = 2.5$\,m for
+the half width of the ego lane. The lead vehicle is
+\begin{equation}
+\ell = \arg\min_{i \in \mathcal{V}} \{\, x_i : 0 < x_i < 40\,\mathrm{m},\ |y_i| < W_\ell \,\},
+\label{eq:lead}
+\end{equation}
+the nearest vehicle in the lane ahead. It is braking when its mean acceleration over
+the preceding 1.5\,s, $(v_\ell(t) - v_\ell(t - 1.5\,\mathrm{s}))/1.5\,\mathrm{s}$, falls
+below $-0.6$\,m/s$^2$, the same threshold as for the ego vehicle; a shorter lag would
+difference a velocity that is itself a difference and flip sign on noise. A cut-in is a
+vehicle in the lane corridor ahead ($0 < x_i < 40$\,m) that was outside it 1.5\,s
+earlier and is moving towards its centre:
+\begin{equation}
+|y_i(t)| < W_\ell \le |y_i(t - 1.5\,\mathrm{s})|,\quad
+\lVert \mathbf{v}_i \rVert > 1\,\mathrm{m/s},\quad y_i\,\dot{y}_i < 0 .
+\label{eq:cutin}
+\end{equation}
+The speed and direction conditions are what keep a parked car from counting: as the
+ego vehicle turns, kerbside cars sweep across the corridor boundary in the ego frame
+without moving. A pedestrian is crossing the path when it is ahead and within 20\,m and
+will reach the lane in time:
+\begin{equation}
+\begin{split}
+&x_i > 0,\quad \lVert \mathbf{p}^e_i \rVert \le 20\,\mathrm{m},\quad
+|\dot{y}_i| \ge 0.5\,\mathrm{m/s},\\
+&y_i\,\dot{y}_i < 0,\quad
+\frac{\max(|y_i| - W_\ell,\,0)}{|\dot{y}_i|} \le 4\,\mathrm{s}.
+\end{split}
+\label{eq:crossing}
+\end{equation}
+
+\input{tables/params}
+
+\subsection{Verification}
+\label{sec:verification}
+
+No human labels exist for these tags, so the reference is checked in two ways. nuScenes
+provides a short written description of each scene; of the scenes whose description
+names a manoeuvre, the reference detects it in 87 of 92 for a left turn (94.6\%), 111 of
+120 for a right turn (92.5\%) and 154 of 170 for a wait or stop (90.6\%). Descriptions
+omit most manoeuvres (a left turn is detected in 221 scenes and named in 92), so this
+measures recall only. Fifteen relations that follow from the definitions, such as a
+traffic cone always being a construction object, hold on all 34,149 keyframes. The
+pipeline runs \qcchecks{} automated checks in total, including physical bounds (no
+ego speed above 35\,m/s, deceleration beyond 6\,m/s$^2$ or yaw rate beyond 90\,deg/s),
+exclusivity (exactly one steering and one speed label per keyframe), and containment of
+every interpolation grid in its source data.
+
+\subsection{What nuScenes contains}
+\label{sec:coverage}
+
+The reference also measures what the dataset holds (Fig.~\ref{fig:dataset},
+Table~\ref{tab:data}). Going straight holds on 83.7\% of keyframes, and the rarest
+scored tags are a U-turn (0.24\%), a lane change (1.61\%) and a braking lead vehicle
+(1.89\%). A roundabout, defined as an island that a vehicle following the map's directed
+lanes may legally circulate for at least 300\,deg, is traversed in 2 of the 850 scenes.
+There is no highway driving (no keyframe reaches 70\,km/h, and the fastest is
+66.7\,km/h) and no parallel parking, so highway merges and parallel parking cannot be
+evaluated on this dataset at all.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{dataset.png}
+\caption{nuScenes as measured by the reference. (a) Prevalence of every tag over all
+34,149 keyframes, by family; open bars are kept as consistency checks. (b) Ego speed at
+the keyframes: no keyframe reaches 70\,km/h. (c) Prevalence in the 628-keyframe
+evaluation subset against the full split; stratification lifts the rare tags far above
+the diagonal, so subset scores are not estimates for the dataset as a whole.}
+\label{fig:dataset}
+\end{figure*}
+
+\input{tables/dataset}
+
+\section{Experimental Setup}
+\label{sec:setup}
+
+\subsection{Model and prompt}
+
+The annotator is Qwen2.5-VL at 7B parameters \cite{qwen2025vl}, quantised to 4 bits
+\cite{dettmers2023} and run on a single free T4 GPU at about 29\,s per keyframe. The
+conclusions therefore concern open-weight models on affordable hardware, not the
+strongest models available. Its successor Qwen3-VL at 8B \cite{qwen2025vl3} is run with
+the same prompt and quantisation on a 150-keyframe slice.
+
+In every condition the model answers all scored tags in one JSON reply, true or false
+per tag, grouped by family, with each family introduced by a plain statement of its
+spatial scope. The prompt is generated from the same schema the reference is computed
+from, so the two vocabularies cannot drift apart. The answer rules are identical word
+for word across conditions; only the description of the input changes. A reply is
+parsed strictly, with one repair allowed (a trailing comma). A tag left unanswered is
+excluded from that tag's counts and never scored as a no, which would turn a formatting
+failure into a judgement.
+
+\subsection{Input conditions}
+\label{sec:inputs}
+
+Six conditions are run on the same keyframes (Fig.~\ref{fig:inputs}): (1) the front
+camera image, against which all others are compared; (2) the same image with a
+chain-of-thought prompt \cite{wei2022} that asks for a short paragraph of reasoning
+before the answer; (3) a bird's-eye view (BEV) drawn as an image from the map and the 3D
+boxes, 100\,m around the vehicle, with the camera's field of view marked; (4) the same
+BEV written as text, every object listed with its distance, bearing, motion and whether
+it lies in the camera's view; (5) the camera and the drawn BEV together; and (6) five
+front camera frames 0.5\,s apart, ending at the labelled keyframe, at 640 by 360
+pixels. The written BEV is a control: it carries the same content as the drawing, so
+comparing the two separates the information in the view from the model's ability to
+read a drawing \cite{zhang2024}. The drawn BEV lacked a traffic light layer, so the
+traffic light tag is excluded from every comparison between conditions and the
+remaining 34 tags are compared.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{inputs.png}
+\caption{One keyframe in every form the model receives. (a) Five frames half a second
+apart, the temporal condition. (b) The front camera, alone or with chain of thought.
+(c) The drawn BEV, 100\,m around the vehicle, with the camera's view marked. (d) The
+written BEV, which carries the same objects as text.}
+\label{fig:inputs}
+\end{figure*}
+
+\subsection{Evaluation subset}
+\label{sec:subset}
+
+A uniform sample would be dominated by straight driving, which covers 83.7\% of nuScenes
+keyframes, and leave rare tags unscorable. The subset is drawn in stages with fixed
+seeds (Algorithm~\ref{alg:subset}). A greedy cover selects the fewest scenes that give
+every scored tag at least $q = 80$ positives, 26 scenes, and 124 further scenes are
+drawn at random so the pool remains a sample of driving rather than only of its busiest
+scenes. From these 150 scenes, 1,800 keyframes are drawn with at most 12 per scene,
+rarest tag first. GPU time then limits the run to about 5 hours per condition. A
+proportional cut would halve the 36 U-turn positives and make the tag unscorable, so the
+cut runs the other way: every keyframe carrying a tag with fewer than 150 positives is
+kept, and 150 more are drawn at random. The result is 628 keyframes from 139 scenes
+that keep all 36 U-turn positives. Scores therefore describe this subset and are not
+estimates for nuScenes as a whole (Fig.~\ref{fig:dataset}c), and every baseline is
+computed on the same 628 keyframes.
+
+\begin{algorithm}[t]
+\caption{Stratified evaluation subset}
+\label{alg:subset}
+\small
+\begin{algorithmic}[1]
+\Require keyframes $F$ with tags $\mathcal{T}$, quota $q$, random scenes $r$,
+budget $B$, per-scene cap $c$, rare limit $\rho$, top-up $m$, seeds
+\State $S_{\mathrm{core}} \gets$ greedy set cover of scenes until every
+$t \in \mathcal{T}$ has $q$ positives
+\State $S \gets S_{\mathrm{core}} \cup$ $r$ scenes drawn uniformly from the rest
+\State $P \gets \emptyset$
+\For{$t \in \mathcal{T}$ in order of increasing prevalence}
+  \While{$t$ has fewer than $q$ positives in $P$ and $|P| < B$}
+    \State add the keyframe of $S$ with tag $t$ that covers most other unmet tags,
+    skipping scenes already holding $c$ keyframes
+  \EndWhile
+\EndFor
+\State fill $P$ at random to $B$, respecting $c$
+\State $R \gets \{ f \in P : f \text{ carries a tag with fewer than } \rho
+\text{ positives in } P \}$
+\State \Return $R \,\cup\, m$ keyframes drawn uniformly from $P \setminus R$
+\end{algorithmic}
+\end{algorithm}
+
+\subsection{Metrics}
+\label{sec:metrics}
+
+For each tag $t$, counts are taken over the keyframes $A_t$ on which the model answered
+it. Precision, recall and F1 are
+\begin{equation}
+\begin{split}
+P_t &= \frac{\mathrm{TP}_t}{\mathrm{TP}_t + \mathrm{FP}_t},\qquad
+R_t = \frac{\mathrm{TP}_t}{\mathrm{TP}_t + \mathrm{FN}_t},\\
+F_{1,t} &= \frac{2\,\mathrm{TP}_t}{2\,\mathrm{TP}_t + \mathrm{FP}_t + \mathrm{FN}_t},
+\end{split}
+\label{eq:f1}
+\end{equation}
+with $F_{1,t} = 0$ when $\mathrm{TP}_t = 0$. Over a tag set $\mathcal{T}$,
+\begin{equation}
+\begin{split}
+\mathrm{Macro} &= \frac{1}{|\mathcal{T}|}\sum_{t \in \mathcal{T}} F_{1,t},\\
+\mathrm{Micro} &= \frac{2\sum_t \mathrm{TP}_t}{\sum_t (2\,\mathrm{TP}_t + \mathrm{FP}_t
++ \mathrm{FN}_t)} .
+\end{split}
+\label{eq:averages}
+\end{equation}
+Macro F1 counts a rare tag as much as a common one; micro F1 pools the counts, so common
+tags dominate. Both are reported because they rank the conditions differently. Each
+tag's baseline is the F1 of always giving its more common answer on the same keyframes,
+with ties going to yes; a tag that is mostly false therefore has a baseline F1 of zero,
+and a tag that is mostly true a high one.
+
+\subsection{Statistics}
+\label{sec:stats}
+
+Keyframes from one scene share road, weather and traffic, so they are not independent
+trials. With an intraclass correlation $\rho$ on per-frame accuracy and a mean of
+$\bar{m}$ keyframes per scene, the design effect and the effective sample size are
+\cite{kish1965}
+\begin{equation}
+\mathrm{DEFF} = 1 + (\bar{m} - 1)\,\rho, \qquad n_{\mathrm{eff}} = n / \mathrm{DEFF}.
+\label{eq:deff}
+\end{equation}
+Here $\rho = 0.517$ and $\bar{m} = 4.5$, so $\mathrm{DEFF} = 2.81$: the 628 keyframes
+carry about as much information as 224 independent ones. Intervals therefore come from
+a cluster bootstrap \cite{field2007} that resamples the 139 scenes with replacement
+$B = 2{,}000$ times with a fixed seed. Each condition $c$ and the camera are scored on
+the same resample $b$, so the comparison is paired \cite{dietterich1998}:
+\begin{equation}
+\begin{split}
+\Delta^{*}_b &= M_c(S^{*}_b) - M_{\mathrm{cam}}(S^{*}_b),\\
+p &= 2\min\!\left(\frac{1 + \#\{\Delta^{*}_b \le 0\}}{B + 1},\,
+\frac{1 + \#\{\Delta^{*}_b \ge 0\}}{B + 1}\right),
+\end{split}
+\label{eq:bootstrap}
+\end{equation}
+where $M$ is macro or micro F1 and the interval is the 2.5th to 97.5th percentile of
+$\Delta^{*}$. The $p$ values are corrected with the Holm method \cite{holm1979} over the
+five comparisons, separately for each average. A statistic with no true positive in the
+data cannot be moved by any resample, so a collapsed interval is flagged rather than
+reported as certainty.
+
+\subsection{Varying the reference}
+\label{sec:swapprotocol}
+
+The usual experiment holds the reference fixed and varies the model. Here the outputs
+of the camera condition are held fixed and only the reference changes. Three
+alternative references are reimplemented from their stated rules over the same nuScenes
+annotations (Section~\ref{sec:refcost}). A tag of an alternative reference is an
+\emph{error} when it contradicts the rule stated for it, such as a tag fixed at false
+or a ``following'' test that looks along a fixed map axis; otherwise it differs, if at
+all, only in \emph{definition}. Because macro F1 is a mean over tags, its change splits
+exactly over the erroneous tags $E$ and the remaining tags $D$:
+\begin{equation}
+\Delta M = \frac{1}{|\mathcal{T}|}\sum_{t \in E}\big(F^{\mathrm{det}}_{1,t} -
+F^{\mathrm{alt}}_{1,t}\big) + \frac{1}{|\mathcal{T}|}\sum_{t \in D}\big(
+F^{\mathrm{det}}_{1,t} - F^{\mathrm{alt}}_{1,t}\big).
+\label{eq:decomposition}
+\end{equation}
+The second term is the cost of definition alone.
+
+\emph{Cross-dataset protocol.} For Section~\ref{sec:crossdataset}, 450 BDD100K
+\cite{yu2020} validation images are drawn uniformly at random with a fixed seed and
+scored against the dataset's human bounding boxes for traffic light presence. Holding
+the nuScenes predictions fixed and changing only the nuScenes reference from the
+corridor to the camera view, the share of the gap between datasets that the change of
+reference closes is
+\begin{equation}
+g = \frac{F_1^{\mathrm{view}} - F_1^{\mathrm{corridor}}}
+         {F_1^{\mathrm{BDD}} - F_1^{\mathrm{corridor}}} .
+\label{eq:gap}
+\end{equation}
+
+\section{Results}
+\label{sec:results}
+
+\subsection{The reference as a variable}
+\label{sec:refcost}
+
+The 628 outputs of the camera condition are scored against the deterministic reference
+and against three alternatives:
+\begin{itemize}
+\item \emph{Presence}: a tag is true when any annotation of its category exists anywhere
+in the keyframe's 360 degree annotation set. Its turning, slowing and following tags
+are fixed at false on every frame.
+\item \emph{Gated}: the same presence rules within category-specific distances of 15 to
+40\,m. Its turning and slowing tags are again fixed at false, and its following tag
+tests whether a vehicle lies north or south of the ego vehicle in map coordinates, not
+ahead of it in the direction of travel.
+\item \emph{Four-tag}: four presence rules over the annotated categories, none of them
+fixed at one value. Its following tag is true when any car, truck or bus is annotated
+anywhere around the ego vehicle.
+\end{itemize}
+Under the test of Section~\ref{sec:swapprotocol} the presence and gated references each
+contain three erroneous tags, and the four-tag reference contains none.
+Table~\ref{tab:refcost} applies \eqref{eq:decomposition}.
+
+\begin{table}[t]
+\centering
+\caption{Macro F1 of the same 628 outputs under each alternative reference and under
+the deterministic one, with the change split by cause as in \eqref{eq:decomposition}.}
+\label{tab:refcost}
+\begin{tabular}{lrrrrr}
+\toprule
+Reference & Tags & Alt. & Det. & From def. & From errors \\
+\midrule
+Presence & 6 & 0.303 & 0.524 & 0.067 & 0.153 \\
+Gated    & 6 & 0.439 & 0.524 & 0.034 & 0.050 \\
+Four-tag & 4 & 0.638 & 0.733 & 0.095 & 0.000 \\
+\bottomrule
+\end{tabular}
+\\[2pt]{\footnotesize Parts may not sum to the total because of rounding.}
+\end{table}
+
+Errors account for the larger share where they exist, which is expected: a tag fixed at
+false gives an F1 of zero whatever the model answers. The lead vehicle tag moves from
+0.000 to 0.711 and the left turn tag from 0.000 to 0.210 for this reason alone. The more
+consequential row is the last. The four-tag reference contains no errors, yet replacing
+it moves macro F1 by 0.095, the same order as the 0.059 gained from chain-of-thought
+prompting (Section~\ref{sec:conditions}), though over a different tag set. Part of the
+instability that earlier work attributes to wrong labels \cite{northcutt2021,neuhaus2025}
+therefore exists before any label is wrong, in how a label is defined.
+
+The definition effect also has no fixed sign (Fig.~\ref{fig:refcost}). Against the
+presence reference, construction objects gain 0.235 and pedestrians 0.145 under the
+deterministic one, because it counts only objects projected into the camera's field of
+view while presence also counts objects behind the vehicle that the model cannot see.
+The following tag moves the other way. Under the four-tag definition it is true on
+99.7\% of frames, against 50.0\% for a geometric lead vehicle test in the ego frame, and
+the model scores 0.732 against it and 0.711 against the geometric one. A weak reference
+therefore cannot be assumed to underestimate a model: on this tag it flatters it.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{reference_cost.png}
+\caption{Per tag F1 of the same 628 model outputs scored against three alternative
+references (open circles) and the deterministic reference (filled). Only the reference
+changes between markers on a row. The one red marker is a tag on which an alternative
+reference scores the model higher.}
+\label{fig:refcost}
+\end{figure*}
+
+The reference can also be varied continuously (Fig.~\ref{fig:sweep}). The four tags
+that describe what lies ahead of the vehicle were recomputed over seven corridor lengths
+from 10 to 70\,m and three widths from 4 to 16\,m in \eqref{eq:corridor}, with the model
+outputs again fixed. Three of the four scores move by less than 0.07 across all 21
+sizes. The traffic light tag runs from 0.142 to 0.871, a range of 0.729 on a single
+tag, and at the 30\,m by 8\,m corridor used here it scores 0.672, 0.199 below its peak.
+The size of a region, a parameter no annotator sees, is enough to move one tag across
+most of the F1 scale.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{sweep.png}
+\caption{The reference varied continuously with the outputs fixed. (a) Traffic light F1
+over 21 corridor sizes; the outlined cell is the corridor used in the reference.
+(b) The four corridor tags against length at a width of 8\,m: only the traffic light
+tag moves.}
+\label{fig:sweep}
+\end{figure}
+
+\subsection{The same effect across datasets}
+\label{sec:crossdataset}
+
+The same model asked a near-identical question on two datasets appears to perform very
+differently. On nuScenes it reaches an F1 of 0.672 on the traffic light tag; on a
+uniform random sample of 450 BDD100K \cite{yu2020} validation images, scored against
+human bounding boxes, it reaches 0.912. Read naively, this is a domain gap. The two
+references, however, do not ask the same question. The nuScenes tag is true when a
+mapped traffic light fixture lies inside a corridor 30\,m long and 8\,m wide ahead of
+the vehicle. The BDD100K label is true when any traffic light is visible anywhere in the
+image.
+
+The nuScenes predictions were therefore held fixed and scored against a second
+deterministic reference: a mapped fixture projected with \eqref{eq:projection} into the
+front camera's field of view within 50\,m (Table~\ref{tab:crossdataset}). F1 rises to
+0.867, which by \eqref{eq:gap} closes $g = 81\%$ of the gap to BDD100K without changing
+a single prediction. Almost the entire change falls on precision, which rises by 0.300
+while recall moves by 0.008. Of the 109 false positives under the corridor reference, 82
+have a mapped light in the camera's view within 50\,m and 105 have one in view at any
+distance. The model was largely reporting lights it could see, which the corridor
+reference was not asking about. Fig.~\ref{fig:examples}b shows one such frame.
+
+The remaining 19\% of the gap is not attributed to the model either. The rows differ in
+ways the swap does not remove: only the human boxes account for occlusion, the nuScenes
+keyframes are correlated within scenes while the BDD100K images are independent, and the
+prevalence of a positive label differs from 22.9\% to 56.0\%. The narrower claim is
+enough. Most of an apparent difference between datasets was a difference in the spatial
+scope of the reference.
+
+\begin{table}[t]
+\centering
+\caption{The same model's traffic light answers under three references. The first two
+rows share the same 628 nuScenes predictions; only the reference differs.}
+\label{tab:crossdataset}
+\setlength{\tabcolsep}{4pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{llrrrr}
+\toprule
+Data & Reference scope & Prev. & P & R & F1 \\
+\midrule
+nuScenes & Corridor, 30\,m $\times$ 8\,m & 0.229 & 0.540 & 0.889 & 0.672 \\
+nuScenes & Camera view, 50\,m & 0.354 & 0.840 & 0.896 & 0.867 \\
+BDD100K  & Human box, whole image & 0.560 & 0.897 & 0.929 & 0.912 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\subsection{Input conditions at a fixed reference}
+\label{sec:conditions}
+
+With the reference fixed, the model's own capability can be read off. From the front
+camera alone it reaches a macro F1 of 0.389 over 34 tags, against 0.290 for a
+majority-class baseline. The gain is uneven across families (Fig.~\ref{fig:conditions}b).
+Visible objects score 0.620 against a baseline of 0.312, while map context scores 0.342
+and falls below its own baseline of 0.535. Ego manoeuvres and interactions score 0.187
+and 0.190. Six tags require motion (acceleration, deceleration, U-turn, lane change,
+cut-in and lead vehicle braking), and from one frame only lead braking receives any
+correct detection, in 3 of 108 cases.
+
+Table~\ref{tab:conditions} and Fig.~\ref{fig:conditions}a compare five further
+conditions with the camera on the same 628 keyframes. Asking for a short paragraph of
+reasoning before the answer \cite{wei2022} is the only significant improvement, at
+$+0.059$ macro F1, and it is the best condition in every family. Replacing the camera
+with a bird's-eye view drawn from the map and boxes lowers macro F1 by 0.118, and the
+same view written out as text lowers it by 0.145; both drops hold under either average.
+Five frames half a second apart do not supply the motion a single frame lacks. None of
+the six motion tags receives a correct detection, and the left and right turn tags,
+which score 0.210 and 0.142 from one frame, fall to zero.
+
+\begin{table}[t]
+\centering
+\caption{Macro and micro F1 of six input conditions on the same 628 keyframes, with
+the paired difference from the camera. Intervals are 95\% scene-level bootstrap
+intervals from \eqref{eq:bootstrap}; every difference is significant after Holm
+correction except those marked n.s.}
+\label{tab:conditions}
+\setlength{\tabcolsep}{3pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{lrcrr}
+\toprule
+Condition & Macro & $\Delta$ macro [95\% CI] & Micro & $\Delta$ micro \\
+\midrule
+Camera              & 0.389 &                              & 0.607 & \\
+Chain of thought    & 0.448 & $+0.059$ [$+0.043$, $+0.075$] & 0.639 & $+0.033$ \\
+Camera + drawn BEV  & 0.375 & $-0.014$ [$-0.022$, $-0.005$] & 0.610 & n.s. \\
+Five frames         & 0.363 & $-0.026$ [$-0.040$, $-0.013$] & 0.611 & n.s. \\
+Drawn BEV           & 0.272 & $-0.118$ [$-0.136$, $-0.098$] & 0.501 & $-0.105$ \\
+Written BEV         & 0.244 & $-0.145$ [$-0.159$, $-0.127$] & 0.502 & $-0.104$ \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{conditions.png}
+\caption{Input conditions at a fixed reference. (a) Paired difference from the front
+camera in macro and micro F1, with 95\% scene bootstrap intervals; n.s.\ marks a
+difference not significant after Holm correction. (b) Macro F1 within each family; the
+dashed line is the family's majority baseline.}
+\label{fig:conditions}
+\end{figure*}
+
+The two averages do not rank the conditions identically. Under macro F1, which weights
+every tag equally, the camera ranks second of six; under micro F1, which pools counts
+and so favours frequent tags, it ranks fourth, and the combined and five-frame
+conditions are no longer different from it. Both averages are therefore reported.
+Keyframes from the same scene are correlated, so the intervals resample whole scenes;
+they are 1.88 times wider than intervals that treat the frames as independent, of the
+order that \eqref{eq:deff} predicts ($\sqrt{\mathrm{DEFF}} = 1.68$).
+
+Per tag, the picture is sharper (Fig.~\ref{fig:pertag}). From the camera, the tags that
+beat their baseline are concentrated among visible objects. The corridor tags fall far
+below theirs: a pedestrian crossing ahead scores 0.04 against a baseline of 0.70, and a
+stop line ahead 0.01 against 0.86. Chain of thought helps most where a short inference
+is needed, lifting stationary from 0.03 to 0.48 and a pedestrian crossing the path from
+0.00 to 0.42. The written BEV, which lists every object in view, scores highly on the
+objects it names (pedestrian 0.93, barrier 0.92) and fails on those whose state it does
+not carry, such as a parked vehicle (0.04).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{per_tag.png}
+\caption{Per tag F1 under every input condition, with the tag's majority baseline in
+the last column. An outlined cell beats its baseline.}
+\label{fig:pertag}
+\end{figure}
+
+A newer model changes the level but not the pattern (Table~\ref{tab:models}). On the
+first 150 keyframes of the subset in stored order, which come from 30 scenes and are not
+a random sample, Qwen3-VL at 8B parameters \cite{qwen2025vl3} reaches 0.466 against
+0.367 for Qwen2.5-VL and 0.310 for the baseline, and improves in every family, yet
+acceleration, deceleration, U-turn, lane change and cut-in still receive no correct
+detection from either model. Changing the model moves macro F1 by about 0.10 on this
+subset, the same order as the 0.095 that a change of reference definition produced in
+Section~\ref{sec:refcost}, though the tag sets differ.
+
+\input{tables/models}
+
+\subsection{Examples}
+\label{sec:examples}
+
+Fig.~\ref{fig:examples} shows two keyframes with the reference and the model's answers
+side by side. In the first, the reference records a left turn that the 20\,s pose
+history establishes and that a single frame cannot show; the model answers no, and
+agrees with the reference on 24 of 35 tags. In the second, a traffic light stands to
+the right of the vehicle, visible in the image but outside the 30\,m by 8\,m corridor.
+The model answers yes and the corridor reference no; under the camera-view reference of
+Section~\ref{sec:crossdataset} the model's answer is correct.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{examples.png}
+\caption{Two keyframes from the evaluation subset with the deterministic reference and
+the camera condition's answers. Green rows agree and red rows disagree; tags on which
+both say no are omitted. (a) A turn the frame cannot show. (b) A traffic light in view
+but outside the corridor the reference tests.}
+\label{fig:examples}
+\end{figure*}
+
+\section{Discussion and Limitations}
+\label{sec:discussion}
+
+\emph{The reference is part of the measurement.} A score against a machine-made
+reference measures the model and the reference together. Here the reference accounts
+for 0.221 of macro F1 on six tags, 0.153 of it from three tags fixed at false, which is
+more than any change of input condition achieves. A reference with no errors still
+accounts for 0.095 on four tags, about the 0.10 that separates two model generations on
+the 150-keyframe slice, though in both comparisons the tag sets differ. Because the effect changes sign from
+tag to tag, it cannot be removed by discounting a score; the reference has to be
+reported with it. The cross-dataset result shows what that report most needs to
+contain, namely the region each tag describes. The corridor and camera-view traffic
+light tags share a name, neither is wrong, and the difference between them accounts for
+81\% of what looked like a gap between datasets. Scope therefore belongs in a tag's
+definition, as it does in the schema used here, and should travel with every score
+computed against it.
+
+\emph{A division of labour.} The family scores suggest where a vision-language model
+earns its place in such a pipeline. Whatever the logs already determine is better
+computed than asked for. Ego manoeuvres score 0.187 from the camera, map context falls
+below its majority baseline, and acceleration, deceleration, U-turn, lane change and
+cut-in receive no correct detection from either model generation. Computed from poses
+and the map, the same labels are exact and can be traced to their source. The model's
+contribution lies in what the camera shows: visible objects score 0.620 against a
+baseline of 0.312. On nuScenes those labels can also be derived from 3D boxes, but on
+logs without 3D annotation the model is the only source. A practical pipeline would
+compute geometry and motion, ask the model about appearance, and score it only there.
+
+\emph{What a score should carry.} The measurements here suggest a short list of what a
+score against a machine-made reference needs beside it to be read correctly:
+\begin{itemize}
+\item the rule behind each tag, with the region it describes and its parameters, since
+the corridor size alone moved one tag across most of the F1 scale;
+\item each tag's prevalence on the scored frames and its majority baseline, since a
+tag true on 99.7\% of frames rewards a model that always says yes;
+\item both macro and micro averages, since they put the conditions here in different
+orders;
+\item intervals that resample the unit the data was collected in, with the design
+effect, since frames from one scene are not independent;
+\item where a second reasonable definition exists, the score under it, as a bound on
+how much of the result belongs to the reference.
+\end{itemize}
+
+\emph{Traceability is not correctness.} Every label here can be traced to the sensor
+data, the time window and the threshold that produced it, which is the kind of record
+data governance requirements ask for \cite{euaiact2024}. Tracing a choice does not show
+that it was right, and three limitations follow from that.
+
+First, no person checked the reference. Its thresholds were set by measurement and
+their sensitivity is reported, but tags such as a lane change or a braking lead vehicle
+have boundaries that reasonable people would set differently, and the lead vehicle
+strip is a straight rectangle that does not follow the lane on a bend. The scene
+descriptions corroborate the ego manoeuvres, but they measure recall only and say
+nothing about object or map tags. The reference swap shows how much definitions matter;
+it does not show that the definitions used here are the right ones.
+
+Second, the model is one open-weight family run at 4-bit precision on a free GPU, with
+its successor tested on 150 keyframes that are not a random sample. Larger models may
+score higher. The reference effect is measured at fixed outputs and does not depend on
+the model being good, but its size in F1 depends on where the model's errors fall, and
+a model with a different error profile could be moved more or less.
+
+Third, the evidence is narrow. One camera of six is used, so every visibility label is
+scored against a forward view. The 628 keyframes from 139 scenes amount to about 224
+independent frames once correlation within scenes is accounted for, and the rarest
+scored tag has 36 positives. Comparisons between families and conditions are supported
+as findings; rankings of single tags are indicative only. The cross-dataset result rests
+on one tag and 450 BDD100K images.
+
+\section{Conclusion}
+\label{sec:conclusion}
+
+This paper treated the reference behind a vision-language model's scenario labels as an
+experimental variable. A deterministic pipeline derived 37 traceable tags for all of
+nuScenes with no new human annotation, and Qwen2.5-VL was scored against it and against
+three alternatives with its outputs held fixed. The reference moved macro F1 from 0.303
+to 0.524 on six tags. A reference with no errors still moved it by 0.095, comparable to
+the only significant gain from changing the model's input, and the direction of the
+effect differed from tag to tag. Scoping one tag to the camera's view closed 81\% of a
+gap between datasets. A score for automatic scenario labels is therefore incomplete
+without the definition of its reference, and the spatial scope of each tag belongs in
+that definition. Labels the logs already determine are better computed than asked for;
+the model's contribution lies in what the camera shows.
+
+Two extensions follow directly. A small set of human labels would let the reference
+swap include a human reference, turning the question of how much definitions matter
+into which definition is right. Running the same rules on larger logs such as nuPlan
+\cite{karnchanachari2024} would show whether the missing manoeuvres belong to nuScenes
+or to how driving data is usually recorded.
+
+\section*{Code and Data Availability}
+The pipeline, the label schema, the derived tables, the model outputs and every figure
+and table generator are available at
+\url{https://github.com/SyedAliRaza04/nuscenes-scenario-reference}. nuScenes and BDD100K
+are available from their authors under their own licences.
+
+
+\bibliographystyle{IEEEtran}
+\bibliography{refs}
+
+\end{document}

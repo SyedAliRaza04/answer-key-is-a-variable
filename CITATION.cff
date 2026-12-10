@@ -1,0 +1,13 @@
+cff-version: 1.2.0
+message: "If you use this work, please cite it as below."
+title: "The Answer Key Is a Variable: Measuring What a Machine-Made Reference Costs When Scoring Vision-Language Scenario Labels on nuScenes"
+authors:
+  - family-names: Kazmi
+    given-names: Syed Ali Raza
+date-released: 2026-12-10
+keywords:
+  - scenario mining
+  - auto-labelling
+  - vision-language models
+  - evaluation
+  - nuScenes

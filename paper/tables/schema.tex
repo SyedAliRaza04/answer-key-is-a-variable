@@ -1,0 +1,54 @@
+\begin{table*}[!t]
+\centering
+\caption{The 37 tags of the reference, with the region each describes, its rule and its prevalence over all 34,149 keyframes. Tags marked $\dagger$ are kept as consistency checks and not scored, which leaves 35.}
+\label{tab:schema}
+\scriptsize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{>{\raggedright\arraybackslash}p{2.75cm}>{\raggedright\arraybackslash}p{2.15cm}>{\raggedright\arraybackslash}p{10.2cm}r}
+\toprule
+Tag & Scope & Rule & Prev.\,(\%) \\
+\midrule
+\multicolumn{4}{l}{\textit{Ego manoeuvre, 9 tags}} \\
+going straight & Ego vehicle & A detected straight running event spans this keyframe & 83.65 \\
+cruising & Ego vehicle & A detected cruising event spans this keyframe & 47.90 \\
+stationary & Ego vehicle & A detected stationary event spans this keyframe & 18.99 \\
+decelerating & Ego vehicle & A detected deceleration event spans this keyframe & 16.71 \\
+accelerating & Ego vehicle & A detected acceleration event spans this keyframe & 16.40 \\
+turn right & Ego vehicle & A detected right turn spans this keyframe & 8.29 \\
+turn left & Ego vehicle & A detected left turn spans this keyframe & 7.81 \\
+lane change & Ego vehicle & The vehicle crossed to a laterally adjacent parallel lane centreline, found by either of two detectors tuned for precision: a change of lane membership, or a pair of settled lateral positions on adjacent lanes & 1.61 \\
+u turn & Ego vehicle & A detected U-turn spans this keyframe & 0.24 \\
+\multicolumn{4}{l}{\textit{Map context, 11 tags}} \\
+on drivable area & Map position & The vehicle's position falls inside a drivable area polygon & 99.74 \\
+intersection ahead & Corridor ahead & A road segment flagged as an intersection meets the forward corridor & 77.43 \\
+on lane & Map position & The vehicle's position falls inside a lane polygon & 73.47 \\
+stop line ahead & Corridor ahead & A stop line polygon meets the forward corridor & 58.85 \\
+ped crossing ahead & Corridor ahead & A pedestrian crossing polygon meets the forward corridor & 37.88 \\
+at intersection & Map position & The vehicle's position falls inside a road segment flagged as an intersection & 25.82 \\
+on stop line & Map position & The vehicle's position falls inside a stop line polygon & 17.87 \\
+traffic light ahead & Corridor ahead & A traffic light fixture falls within the forward corridor & 16.80 \\
+on ped crossing & Map position & The vehicle's position falls inside a pedestrian crossing polygon & 2.89 \\
+on carpark$^\dagger$ & Map position & The vehicle's position falls inside a car park polygon & 0.07 \\
+on walkway$^\dagger$ & Map position & The vehicle's position falls inside a walkway polygon, which a correctly localised vehicle should almost never satisfy & 0.00 \\
+\multicolumn{4}{l}{\textit{Visible objects, 13 tags}} \\
+vehicle & Forward camera & A vehicle falls within the camera frustum & 91.19 \\
+moving vehicle & Forward camera & A vehicle carries the annotated attribute vehicle.moving & 63.35 \\
+parked vehicle & Forward camera & A vehicle carries the annotated attribute vehicle.parked & 58.69 \\
+large vehicle & Forward camera & A truck, bus, trailer or construction vehicle falls within the camera frustum & 56.78 \\
+pedestrian & Forward camera & A pedestrian falls within the camera frustum & 51.59 \\
+vehicle near & Forward camera & A vehicle falls within the camera frustum and inside the near radius & 35.96 \\
+stopped vehicle & Forward camera & A vehicle carries the annotated attribute vehicle.stopped & 31.76 \\
+construction object & Forward camera & A barrier, traffic cone or item of debris falls within the camera frustum & 29.35 \\
+traffic cone & Forward camera & A traffic cone falls within the camera frustum & 19.59 \\
+barrier & Forward camera & A barrier falls within the camera frustum & 18.82 \\
+pedestrian near & Forward camera & A pedestrian falls within the camera frustum and inside the near radius & 10.39 \\
+parked bicycle & Forward camera & A bicycle or motorcycle carries the attribute cycle.without\_\allowbreak{}rider, making it street furniture rather than a road user & 8.07 \\
+cyclist & Forward camera & A bicycle or motorcycle carries the annotated attribute cycle.with\_\allowbreak{}rider & 6.37 \\
+\multicolumn{4}{l}{\textit{Interaction, 4 tags}} \\
+lead vehicle & Full scene & The nearest vehicle ahead lies inside the lane corridor & 26.96 \\
+pedestrian crossing path & Full scene & A pedestrian ahead is moving toward the lane centreline and reaches the corridor within the time limit & 3.08 \\
+cut in & Full scene & A moving vehicle has entered the lane corridor with its lateral velocity directed inward & 2.43 \\
+lead braking & Full scene & The speed of the lead vehicle fell faster than the deceleration threshold across the trend window & 1.89 \\
+\bottomrule
+\end{tabular}
+\end{table*}
