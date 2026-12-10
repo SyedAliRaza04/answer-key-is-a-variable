@@ -1,0 +1,5 @@
+predictor,f1,precision,recall,note,mean_offset_true_m,mean_offset_false_m,threshold_m,prevalence_scored,prevalence_unscored
+always yes,0.265,0.153,1.0,answers yes on every frame,1.31,0.41,0.87,0.1529,0.0136
+static geometric rule,0.681,0.576,0.833,"lateral offset above 0.87 m, fitted on 33,521 unscored keyframes",1.31,0.41,0.87,0.1529,0.0136
+camera,0.0,0.0,0.0,"model, answered 628 of 628 frames",1.31,0.41,0.87,0.1529,0.0136
+rendered bird's eye view,0.297,0.191,0.677,"model, answered 628 of 628 frames",1.31,0.41,0.87,0.1529,0.0136

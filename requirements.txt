@@ -1,0 +1,29 @@
+# Main environment (CPU; developed on an Apple M4 with 16 GB).
+# numpy<2 is MANDATORY: nuscenes-devkit breaks on NumPy 2.x.
+numpy<2
+
+# nuScenes
+nuscenes-devkit
+pyquaternion
+shapely
+
+# imaging / plotting
+matplotlib
+opencv-python
+Pillow
+
+# analysis
+pandas
+pyarrow          # parquet, for outputs/ground_truth.parquet (coverage analysis)
+scikit-learn
+seaborn
+
+# app + config
+streamlit
+python-dotenv
+
+# data acquisition
+gdown            # NuScenes-QA ships its annotations from a Google Drive FOLDER,
+                 # so plain HTTPS cannot enumerate it and the confirm-token dance needs a
+                 # client. Pure Python (PySocks, beautifulsoup4, filelock, soupsieve) --
+                 # `pip install --dry-run` confirms it cannot disturb the numpy<2 pin.

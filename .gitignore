@@ -1,0 +1,43 @@
+# --- secrets ---
+.env
+
+# --- python ---
+/venv
+/venv-mlx
+/venv-sim
+.venv/
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+
+# --- data: never committed. See README.md for how to obtain and place it. ---
+data/*
+!data/.gitkeep
+*.tgz
+*.zip
+*.tar
+*.tar.*
+*.bz2
+
+# --- outputs ---
+# Figures, scored tables and raw model output ARE published, so that every published
+# number can be recomputed without a GPU. The parquet caches and the inference
+# bundles are not: they are large and both are rebuilt by `scenario_reference.groundtruth.build_ground_truth`
+# and `scenario_reference.data.build_inference_bundle`.
+outputs/*
+!outputs/.gitkeep
+!outputs/*.png
+!outputs/*.csv
+!outputs/*.json
+!outputs/*.jsonl
+!outputs/predictions/
+outputs/predictions/pilot/
+outputs/*.parquet
+outputs/*_bundle*
+outputs/xosc/
+outputs/bev_text*.jsonl
+outputs/scenario_descriptions.jsonl
+outputs/*.log
+
+# --- macOS ---
+.DS_Store

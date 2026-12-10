@@ -1,7 +1,7 @@
 # Findings
 
-Every number below is taken from the paper and traces to a result table in the
-[code and data repository](https://github.com/SyedAliRaza04/nuscenes-scenario-reference).
+Every number below is taken from the paper and traces to a result table in [`outputs/`](outputs/), each written by the code in
+[`scenario_reference/`](scenario_reference/).
 Section numbers refer to [the paper](answer-key-is-a-variable.pdf).
 
 All model results use **Qwen2.5-VL 7B**, quantised to 4 bits, on **628 keyframes from 139
@@ -172,7 +172,7 @@ reference definition.
   **87 of 92** scenes, a right turn in **111 of 120** and a wait or stop in **154 of 170**.
   Descriptions omit most manoeuvres, so this measures recall only.
 - **15 relations** that follow from the definitions hold on all 34,149 keyframes.
-- **339 automated checks** run with the pipeline, including physical bounds (no speed above
+- **331 automated checks** run with the pipeline, including physical bounds (no speed above
   35 m/s, no deceleration beyond 6 m/s², no yaw rate beyond 90 deg/s) and exclusivity (one
   steering and one speed label per keyframe).
 

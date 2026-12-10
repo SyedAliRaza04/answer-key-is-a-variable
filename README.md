@@ -4,7 +4,7 @@
 
 Syed Ali Raza Kazmi · Paris, France · 2026
 
-**[Paper (PDF)](answer-key-is-a-variable.pdf)** · [Findings](FINDINGS.md) · [Method](METHOD.md) · [Code and data](https://github.com/SyedAliRaza04/nuscenes-scenario-reference)
+**[Paper (PDF)](answer-key-is-a-variable.pdf)** · [Findings](FINDINGS.md) · [Method](METHOD.md) · [Reproducing](REPRODUCING.md)
 
 ---
 
@@ -137,31 +137,43 @@ answer-key-is-a-variable.pdf   the paper (14 pages, IEEE two-column)
 FINDINGS.md                    every finding with its numbers and figure
 METHOD.md                      the reference, the experiment and the statistics, with equations
 CITATION.cff                   citation metadata
-LICENSE                        CC BY 4.0
+REPRODUCING.md                 setup, data, and how to rebuild every result and the paper
+ARCHITECTURE.md                how the code fits together and where the data flows
+REFERENCES.md                  annotated bibliography
+LICENSE, LICENSE-CODE          CC BY 4.0 for the paper, MIT for the code
 paper/
   main.tex                     LaTeX source
   refs.bib                     bibliography
   numbers.tex                  generated counts used in the text
   tables/                      generated tables (tag list, parameters, data, models)
   figures/                     all ten figures
+scenario_reference/            the pipeline: reference, rendering, model runs, scoring, figures
+  paper.py                     builds every figure, table and count of the paper
+tests/                         331 plain-assert checks, one file per module
+outputs/                       the frozen label schema, scored tables, figures
+  predictions/                 raw model answers, one JSON object per frame, per condition
+scripts/                       data fetching utilities
+app.py                         a small demonstrator over the precomputed results
 ```
 
 ## Building the PDF
 
 ```bash
-cd paper
-tectonic main.tex
+./venv/bin/python -m scenario_reference.paper   # regenerate figures, tables and counts
+cd paper && tectonic main.tex                    # or: latexmk -pdf main.tex
 ```
 
-Any XeLaTeX or pdfLaTeX installation with the IEEEtran class also works, for example
-`latexmk -pdf main.tex`.
+The first step is optional: the generated figures and tables are committed.
 
 ## Reproducing the numbers
 
-The pipeline that derives the reference, the model outputs, every result table and the
-generators for every figure in this paper are in
-**[nuscenes-scenario-reference](https://github.com/SyedAliRaza04/nuscenes-scenario-reference)**.
-nuScenes and BDD100K are available from their authors under their own licences.
+Everything is in this repository: the pipeline that derives the reference
+(`scenario_reference/`), the raw model answers for every condition (`outputs/predictions/`),
+every scored table (`outputs/`) and the generator for every figure and table of the paper
+(`scenario_reference/paper.py`). Because the model answers are included, every number can be
+recomputed without a GPU. [REPRODUCING.md](REPRODUCING.md) gives the setup, and
+[ARCHITECTURE.md](ARCHITECTURE.md) explains how the code fits together. nuScenes and BDD100K
+are available from their authors under their own licences.
 
 ## Citation
 
@@ -177,5 +189,7 @@ nuScenes and BDD100K are available from their authors under their own licences.
 
 ## License
 
-The paper, figures, tables and documentation are released under
-[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See [LICENSE](LICENSE).
+Copyright (c) 2026 Syed Ali Raza Kazmi.
+
+- The paper, its figures, tables and documentation: [CC BY 4.0](LICENSE).
+- The code (`scenario_reference/`, `tests/`, `scripts/`, `app.py`): [MIT](LICENSE-CODE).

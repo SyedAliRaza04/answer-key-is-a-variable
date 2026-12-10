@@ -1,0 +1,4 @@
+variant,n_tags,macro_f1_legacy,macro_f1_new,delta_total,n_scope_tags,delta_from_scope,n_defective_tags,delta_from_defects
+presence,6,0.303,0.523,0.221,3,0.067,3,0.153
+gated,6,0.439,0.523,0.084,3,0.034,3,0.05
+four_tag,4,0.637,0.733,0.095,4,0.095,0,0.0

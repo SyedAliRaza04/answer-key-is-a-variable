@@ -1,0 +1,4 @@
+tag,described,detected,recall,scenes_fired,hit_rate_proxy,miss_detected_as_u_turn,miss_opposite_turn_detected,miss_other,miss_description_not_ego_action,miss_never_below_stationary_speed,miss_stop_shorter_than_min_stop
+turn_left,92,87,0.946,221,0.394,1.0,1.0,3.0,0.0,0.0,0.0
+turn_right,120,111,0.925,226,0.491,0.0,2.0,5.0,2.0,0.0,0.0
+stationary,170,154,0.906,348,0.443,0.0,0.0,0.0,1.0,9.0,6.0

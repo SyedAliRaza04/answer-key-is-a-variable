@@ -142,7 +142,7 @@ $$
 - Recall against nuScenes' own scene descriptions: left turn 87 of 92, right turn 111 of
   120, wait or stop 154 of 170.
 - 15 relations implied by the definitions hold on all 34,149 keyframes.
-- 339 automated checks, including physical bounds and exclusivity.
+- 331 automated checks, including physical bounds and exclusivity.
 
 ![Dataset](paper/figures/dataset.png)
 
