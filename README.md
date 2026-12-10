@@ -2,7 +2,7 @@
 
 **Measuring What a Machine-Made Reference Costs When Scoring Vision-Language Scenario Labels on nuScenes**
 
-Syed Ali Raza Kazmi · Paris, France · 2026
+Syed Ali Raza Kazmi · ECE Paris, Paris, France · [syedaliraza.kazmi@edu.ece.fr](mailto:syedaliraza.kazmi@edu.ece.fr) · 2026
 
 **[Paper (PDF)](answer-key-is-a-variable.pdf)** · [Findings](FINDINGS.md) · [Method](METHOD.md) · [Reproducing](REPRODUCING.md)
 
@@ -183,7 +183,7 @@ are available from their authors under their own licences.
   title  = {The Answer Key Is a Variable: Measuring What a Machine-Made Reference
             Costs When Scoring Vision-Language Scenario Labels on nuScenes},
   year   = {2026},
-  note   = {Paris, France}
+  note   = {ECE Paris, Paris, France}
 }
 ```
 
