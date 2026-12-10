@@ -137,6 +137,7 @@ answer-key-is-a-variable.pdf   the paper (14 pages, IEEE two-column)
 FINDINGS.md                    every finding with its numbers and figure
 METHOD.md                      the reference, the experiment and the statistics, with equations
 CITATION.cff                   citation metadata
+LICENSE                        CC BY 4.0
 paper/
   main.tex                     LaTeX source
   refs.bib                     bibliography
@@ -173,3 +174,8 @@ nuScenes and BDD100K are available from their authors under their own licences.
   note   = {Paris, France}
 }
 ```
+
+## License
+
+The paper, figures, tables and documentation are released under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See [LICENSE](LICENSE).
